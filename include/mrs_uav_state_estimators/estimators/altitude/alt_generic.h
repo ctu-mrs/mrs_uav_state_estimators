@@ -109,9 +109,6 @@ private:
   void                       timerUpdate();
   rclcpp::Time               timer_update_last_time_;
 
-  std::shared_ptr<TimerType> timer_check_health_;
-  void                       timerCheckHealth();
-
   void doCorrection(const Correction<alt_generic::n_measurements>::MeasurementStamped &meas, const double R, const StateId_t &state_id);
   void doCorrection(const z_t &z, const double R, const StateId_t &H_idx, const rclcpp::Time &meas_stamp);
 
