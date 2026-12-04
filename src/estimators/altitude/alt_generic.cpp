@@ -169,8 +169,6 @@ void AltGeneric::initialize(const rclcpp::Node::SharedPtr &node, const std::shar
     timer_update_last_time_ = rclcpp::Time(0, 0, clock_->get_clock_type());
   }
 
-  /* timer_check_health_       = nh.createTimer(ros::Rate(ch_->desired_uav_state_rate), &AltGeneric::timerCheckHealth, this); */
-
   // | --------------- subscribers initialization --------------- |
   // subscriber to odometry
   mrs_lib::SubscriberHandlerOptions shopts;
@@ -470,104 +468,6 @@ void AltGeneric::timerUpdate(void) {
   publishInput(u, input_stamp);
   publishOutput();
   publishDiagnostics();
-}
-/*//}*/
-
-/*//{ timerCheckHealth() */
-void AltGeneric::timerCheckHealth() {
-
-  if (!isInitialized()) {
-    return;
-  }
-
-  switch (getCurrentSmState()) {
-
-  case UNINITIALIZED_STATE: {
-    RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s initialization", getPrintName().c_str(), Support::waiting_for_string.c_str());
-    break;
-  }
-
-  case READY_STATE: {
-    RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s estimator start", getPrintName().c_str(), Support::waiting_for_string.c_str());
-    break;
-  }
-
-  case INITIALIZED_STATE: {
-
-    // initialize the estimator with current corrections
-    for (auto correction : corrections_) {
-      auto res = correction->getProcessedCorrection();
-      if (res) {
-        auto measurement_stamped = res.value();
-        setState(measurement_stamped.value(0), correction->getStateId());
-        RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Setting initial state to: %.2f", getPrintName().c_str(), measurement_stamped.value(0));
-      } else {
-        RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s correction %s", getPrintName().c_str(), Support::waiting_for_string.c_str(),
-                             correction->getNamespacedName().c_str());
-        return;
-      }
-    }
-    changeState(READY_STATE);
-    RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Ready to start", getPrintName().c_str());
-    break;
-  }
-
-  case STARTED_STATE: {
-    RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s for convergence of LKF", getPrintName().c_str(), Support::waiting_for_string.c_str());
-
-    if (isConverged()) {
-      RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: LKF converged", getPrintName().c_str());
-      changeState(RUNNING_STATE);
-    }
-    break;
-  }
-
-  case RUNNING_STATE: {
-    for (auto correction : corrections_) {
-      if (!correction->isHealthy()) {
-        RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
-                              correction->getNamespacedName().c_str());
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
-        changeState(ERROR_STATE);
-      }
-    }
-    break;
-  }
-
-  case STOPPED_STATE: {
-    RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Estimator is stopped", getPrintName().c_str());
-    break;
-  }
-
-  case ERROR_STATE: {
-    RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Estimator is in ERROR state", getPrintName().c_str());
-    bool all_corrections_healthy = true;
-    for (auto correction : corrections_) {
-      if (!correction->isHealthy()) {
-        RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
-                              correction->getNamespacedName().c_str());
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
-        all_corrections_healthy = false;
-      }
-    }
-    // initialize the estimator again if corrections become healthy
-    if (all_corrections_healthy) {
-      changeState(INITIALIZED_STATE);
-    }
-    break;
-  }
-  }
-
-  if (sh_control_input_.newMsg()) {
-    is_input_ready_ = true;
-  }
-
-  // check age of input
-  if (is_input_ready_ && (clock_->now() - sh_control_input_.lastMsgTime()).seconds() > 0.1) {
-    RCLCPP_WARN_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: input too old (%.4f), using zero input instead", getPrintName().c_str(),
-                         (clock_->now() - sh_control_input_.lastMsgTime()).seconds());
-    is_input_ready_ = false;
-  }
 }
 /*//}*/
 
