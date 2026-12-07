@@ -43,7 +43,7 @@ void StateGeneric::initialize(const rclcpp::Node::SharedPtr &node, const std::sh
   ch_ = ch;
   ph_ = ph;
 
-  error_publisher_ = std::make_unique<mrs_lib::errorgraph::ErrorPublisher>(node_, clock_, "EstimationManager", getPrintName());
+  error_publisher_ = ch->error_publisher->createComponent(getPrintName());
 
   if (is_core_plugin_) {
 

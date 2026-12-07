@@ -1,0 +1,1 @@
+add_subdirectory(errorgraph_one_publisher)
