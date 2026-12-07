@@ -26,7 +26,7 @@ void Passthrough::initialize(const rclcpp::Node::SharedPtr &node, const std::sha
   node_  = node;
   clock_ = node->get_clock();
 
-  error_publisher_ = std::make_unique<mrs_lib::errorgraph::ErrorPublisher>(node_, clock_, "EstimationManager", getPrintName());
+  error_publisher_ = ch->error_publisher->createComponent(getPrintName());
 
   cbkgrp_subs_   = node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
   cbkgrp_timers_ = node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
