@@ -281,6 +281,7 @@ void GarminAgl::timerCheckHealth() {
   case RUNNING_STATE: {
     if (est_agl_garmin_->isError()) {
       changeState(ERROR_STATE);
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_agl_garmin_->getPrintName()});
     }
     break;
   }
@@ -292,6 +293,8 @@ void GarminAgl::timerCheckHealth() {
   case ERROR_STATE: {
     if (est_agl_garmin_->isReady()) {
       changeState(READY_STATE);
+    } else {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_agl_garmin_->getPrintName()});
     }
     break;
   }
