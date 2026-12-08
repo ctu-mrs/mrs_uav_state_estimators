@@ -3,6 +3,8 @@
 
 /* includes //{ */
 
+#include <atomic>
+
 #include <rclcpp/rclcpp.hpp>
 
 #include <nav_msgs/msg/odometry.hpp>
@@ -89,6 +91,13 @@ private:
 
   z_t                innovation_;
   mutable std::mutex mtx_innovation_;
+
+  enum class error_type_t : uint16_t
+  {
+    innovation_too_large,
+  };
+
+  std::atomic_bool innovation_too_large_ = false; // cause of the ERROR_STATE
 
   bool is_repredictor_enabled_;
   int  rep_buffer_size_ = 200;

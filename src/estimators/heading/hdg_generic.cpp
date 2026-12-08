@@ -324,6 +324,7 @@ void HdgGeneric::timerUpdate() {
         RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
                               correction->getNamespacedName().c_str());
         correction->addWaitingError();
+        innovation_too_large_ = false;
         changeState(ERROR_STATE);
       }
     }
@@ -344,7 +345,12 @@ void HdgGeneric::timerUpdate() {
                               correction->getNamespacedName().c_str());
         correction->addWaitingError();
         all_corrections_healthy = false;
+        innovation_too_large_   = false;
       }
+    }
+    // corrections healthy, report the cause
+    if (all_corrections_healthy && innovation_too_large_) {
+      error_publisher_->addGeneralError(error_type_t::innovation_too_large, "Innovation too large, reinitializing");
     }
     // initialize the estimator again if corrections become healthy
     if (all_corrections_healthy && innovation_ok_) {
@@ -477,7 +483,8 @@ void HdgGeneric::doCorrection(const z_t &z, const double R, const StateId_t &H_i
 
     if (fabs(innovation_(0)) > pos_innovation_limit_) {
       RCLCPP_WARN_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: innovation too large - hdg: %.2f", getPrintName().c_str(), innovation_(0));
-      innovation_ok_ = false;
+      innovation_ok_        = false;
+      innovation_too_large_ = true;
       changeState(ERROR_STATE);
     }
   }
