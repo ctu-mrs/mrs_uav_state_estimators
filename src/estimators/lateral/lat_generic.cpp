@@ -35,7 +35,7 @@ void LatGeneric::initialize(const rclcpp::Node::SharedPtr &node, const std::shar
   ch_ = ch;
   ph_ = ph;
 
-  error_publisher_ = std::make_unique<mrs_lib::errorgraph::ErrorPublisher>(node_, clock_, "EstimationManager", getPrintName());
+  error_publisher_ = ch->error_publisher->createComponent(getPrintName());
 
   ns_frame_id_ = ch_->uav_name + "/" + frame_id_;
 
@@ -316,7 +316,7 @@ void LatGeneric::timerUpdate() {
       } else {
         RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s correction %s", getPrintName().c_str(), Support::waiting_for_string.c_str(),
                              correction->getNamespacedName().c_str());
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
+        correction->addWaitingError();
         return;
       }
     }
@@ -340,7 +340,8 @@ void LatGeneric::timerUpdate() {
       if (!correction->isHealthy()) {
         RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
                               correction->getNamespacedName().c_str());
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
+        correction->addWaitingError();
+        error_cause_ = error_type_t::waiting_to_reinitialize;
         changeState(ERROR_STATE);
       }
     }
@@ -370,20 +371,36 @@ void LatGeneric::timerUpdate() {
       if (!correction->isHealthy()) {
         RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
                               correction->getNamespacedName().c_str());
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
+        correction->addWaitingError();
         all_corrections_healthy = false;
+        error_cause_            = error_type_t::waiting_to_reinitialize;
       }
     }
 
     if (all_corrections_healthy && innovation_ok_) {
       // initialize the estimator again if corrections become healthy
-      if (error_state_duration_ > 5.0) {
+      if (error_state_duration_ > reinit_delay_) {
         RCLCPP_INFO(node_->get_logger(), "[%s]: corrections healthy for %.2f s", getPrintName().c_str(), error_state_duration_);
         changeState(INITIALIZED_STATE);
         is_error_state_first_time_ = true;
       }
     } else {
       is_error_state_first_time_ = true;
+    }
+
+    // corrections healthy, report the cause
+    if (all_corrections_healthy && isError()) {
+      switch (error_cause_.load()) {
+      case error_type_t::innovation_too_large:
+        error_publisher_->addGeneralError(error_type_t::innovation_too_large, "Innovation too large, waiting to reinitialize");
+        break;
+      case error_type_t::prediction_failed:
+        error_publisher_->addGeneralError(error_type_t::prediction_failed, "LKF prediction failed, waiting to reinitialize");
+        break;
+      case error_type_t::waiting_to_reinitialize:
+        error_publisher_->addGeneralError(error_type_t::waiting_to_reinitialize, "Corrections recovered, waiting to reinitialize");
+        break;
+      }
     }
 
     prev_time_in_error_state_ = t_now;
@@ -484,6 +501,7 @@ void LatGeneric::timerUpdate() {
   }
   catch (const std::exception &e) {
     RCLCPP_ERROR(node_->get_logger(), "[%s]: LKF prediction failed: %s", getPrintName().c_str(), e.what());
+    error_cause_ = error_type_t::prediction_failed;
     changeState(ERROR_STATE);
   }
 
@@ -531,6 +549,7 @@ void LatGeneric::doCorrection(const z_t &z, const double R, const StateId_t &sta
         switch (exc_innovation_action_) {
         case ExcInnoAction_t::ELAND: {
           RCLCPP_WARN_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: large innovation should trigger eland in control manager", getPrintName().c_str());
+          error_cause_ = error_type_t::innovation_too_large;
           changeState(ERROR_STATE);
           break;
         }
@@ -538,6 +557,7 @@ void LatGeneric::doCorrection(const z_t &z, const double R, const StateId_t &sta
           RCLCPP_WARN_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: innovation should trigger estimator switch but no eland", getPrintName().c_str());
           innovation_(0) = 0.0; // this is quite hacky but is there other way to switch estimators and not trigger eland by the large innovation?
           innovation_(1) = 0.0;
+          error_cause_   = error_type_t::innovation_too_large;
           changeState(ERROR_STATE);
           break;
         }
