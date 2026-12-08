@@ -32,7 +32,7 @@ void GarminAgl::initialize(const rclcpp::Node::SharedPtr &node, const std::share
   node_  = node;
   clock_ = node->get_clock();
 
-  error_publisher_ = std::make_unique<mrs_lib::errorgraph::ErrorPublisher>(node_, clock_, "EstimationManager", getPrintName());
+  error_publisher_ = ch->error_publisher->createComponent(getPrintName());
 
   cbkgrp_timers_ = node_->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
 
@@ -281,6 +281,7 @@ void GarminAgl::timerCheckHealth() {
   case RUNNING_STATE: {
     if (est_agl_garmin_->isError()) {
       changeState(ERROR_STATE);
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_agl_garmin_->getPrintName()});
     }
     break;
   }
@@ -292,6 +293,8 @@ void GarminAgl::timerCheckHealth() {
   case ERROR_STATE: {
     if (est_agl_garmin_->isReady()) {
       changeState(READY_STATE);
+    } else {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_agl_garmin_->getPrintName()});
     }
     break;
   }

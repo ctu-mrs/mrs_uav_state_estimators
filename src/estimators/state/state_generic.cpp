@@ -43,7 +43,7 @@ void StateGeneric::initialize(const rclcpp::Node::SharedPtr &node, const std::sh
   ch_ = ch;
   ph_ = ph;
 
-  error_publisher_ = std::make_unique<mrs_lib::errorgraph::ErrorPublisher>(node_, clock_, "EstimationManager", getPrintName());
+  error_publisher_ = ch->error_publisher->createComponent(getPrintName());
 
   if (is_core_plugin_) {
 
@@ -352,7 +352,12 @@ void StateGeneric::timerUpdate() {
     } else {
       RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s msg on topic %s", getPrintName().c_str(), Support::waiting_for_string.c_str(),
                            sh_hw_api_orient_.topicName().c_str());
-      error_publisher_->addWaitingForNodeError({"HwApiManager", "main"});
+      if (!sh_hw_api_orient_.hasMsg()) {
+        error_publisher_->addWaitingForTopicError(sh_hw_api_orient_.topicName(), {"HwApiManager", "main"});
+      }
+      if (!sh_hw_api_ang_vel_.hasMsg()) {
+        error_publisher_->addWaitingForTopicError(sh_hw_api_ang_vel_.topicName(), {"HwApiManager", "main"});
+      }
       return;
     }
 
@@ -393,6 +398,15 @@ void StateGeneric::timerUpdate() {
     if (est_lat_->isError() || est_alt_->isError() || est_hdg_->isError()) {
       changeState(ERROR_STATE);
     }
+    if (est_lat_->isError()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_lat_->getPrintName()});
+    }
+    if (est_alt_->isError()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_alt_->getPrintName()});
+    }
+    if (est_hdg_->isError()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_hdg_->getPrintName()});
+    }
     break;
   }
 
@@ -403,6 +417,16 @@ void StateGeneric::timerUpdate() {
   case ERROR_STATE: {
     if ((est_lat_->isReady() || est_lat_->isRunning()) && (est_alt_->isReady() || est_alt_->isRunning()) && (est_hdg_->isReady() || est_hdg_->isRunning())) {
       changeState(READY_STATE);
+      break;
+    }
+    if (!est_lat_->isReady() && !est_lat_->isRunning()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_lat_->getPrintName()});
+    }
+    if (!est_alt_->isReady() && !est_alt_->isRunning()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_alt_->getPrintName()});
+    }
+    if (!est_hdg_->isReady() && !est_hdg_->isRunning()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_hdg_->getPrintName()});
     }
     break;
   }

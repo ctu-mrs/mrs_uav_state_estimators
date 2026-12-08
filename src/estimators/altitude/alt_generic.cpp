@@ -35,7 +35,7 @@ void AltGeneric::initialize(const rclcpp::Node::SharedPtr &node, const std::shar
   ch_ = ch;
   ph_ = ph;
 
-  error_publisher_ = std::make_unique<mrs_lib::errorgraph::ErrorPublisher>(node_, clock_, "EstimationManager", getPrintName());
+  error_publisher_ = ch->error_publisher->createComponent(getPrintName());
 
   ns_frame_id_ = ch_->uav_name + "/" + frame_id_;
 
@@ -307,7 +307,7 @@ void AltGeneric::timerUpdate(void) {
       } else {
         RCLCPP_INFO_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: %s correction %s", getPrintName().c_str(), Support::waiting_for_string.c_str(),
                              correction->getNamespacedName().c_str());
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
+        correction->addWaitingError();
         return;
       }
     }
@@ -329,9 +329,10 @@ void AltGeneric::timerUpdate(void) {
   case RUNNING_STATE: {
     for (auto correction : corrections_) {
       if (!correction->isHealthy()) {
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
+        correction->addWaitingError();
         RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
                               correction->getNamespacedName().c_str());
+        error_cause_ = error_type_t::waiting_to_reinitialize;
         changeState(ERROR_STATE);
       }
     }
@@ -358,22 +359,35 @@ void AltGeneric::timerUpdate(void) {
     bool all_corrections_healthy = true;
     for (auto correction : corrections_) {
       if (!correction->isHealthy()) {
-        error_publisher_->addWaitingForNodeError(correction->getSourceNodeId());
+        correction->addWaitingError();
         RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
                               correction->getNamespacedName().c_str());
         all_corrections_healthy = false;
+        error_cause_            = error_type_t::waiting_to_reinitialize;
       }
     }
 
     if (all_corrections_healthy && innovation_ok_) {
       // initialize the estimator again if corrections become healthy
-      if (error_state_duration_ > 5.0) {
+      if (error_state_duration_ > reinit_delay_) {
         RCLCPP_INFO(node_->get_logger(), "[%s]: corrections healthy for %.2f s", getPrintName().c_str(), error_state_duration_);
         changeState(INITIALIZED_STATE);
         is_error_state_first_time_ = true;
       }
     } else {
       is_error_state_first_time_ = true;
+    }
+
+    // corrections healthy, report the cause
+    if (all_corrections_healthy && isError()) {
+      switch (error_cause_.load()) {
+      case error_type_t::innovation_too_large:
+        error_publisher_->addGeneralError(error_type_t::innovation_too_large, "Innovation too large, waiting to reinitialize");
+        break;
+      case error_type_t::waiting_to_reinitialize:
+        error_publisher_->addGeneralError(error_type_t::waiting_to_reinitialize, "Corrections recovered, waiting to reinitialize");
+        break;
+      }
     }
 
     prev_time_in_error_state_ = t_now;
@@ -503,12 +517,14 @@ void AltGeneric::doCorrection(const z_t &z, const double R, const StateId_t &H_i
       switch (exc_innovation_action_) {
       case ExcInnoAction_t::ELAND: {
         RCLCPP_WARN_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: large innovation should trigger eland in control manager", getPrintName().c_str());
+        error_cause_ = error_type_t::innovation_too_large;
         changeState(ERROR_STATE);
         break;
       }
       case ExcInnoAction_t::SWITCH: {
         RCLCPP_WARN_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: innovation should trigger estimator switch but no eland", getPrintName().c_str());
         innovation_(0) = 0.0; // this is quite hacky but is there other way to switch estimators and not trigger eland by the large innovation?
+        error_cause_   = error_type_t::innovation_too_large;
         changeState(ERROR_STATE);
         break;
       }

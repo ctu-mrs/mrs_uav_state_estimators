@@ -3,6 +3,8 @@
 
 /* includes //{ */
 
+#include <atomic>
+
 #include <rclcpp/rclcpp.hpp>
 
 #include <nav_msgs/msg/odometry.hpp>
@@ -83,6 +85,17 @@ private:
 
   z_t                innovation_;
   mutable std::mutex mtx_innovation_;
+
+  enum class error_type_t : uint16_t
+  {
+    innovation_too_large,
+    prediction_failed,
+    waiting_to_reinitialize,
+  };
+
+  std::atomic<error_type_t> error_cause_ = error_type_t::waiting_to_reinitialize; // cause of the ERROR_STATE
+
+  static constexpr double reinit_delay_ = 5.0; // [s]
 
   bool         is_error_state_first_time_ = true;
   double       error_state_duration_;
