@@ -398,6 +398,15 @@ void StateGeneric::timerUpdate() {
     if (est_lat_->isError() || est_alt_->isError() || est_hdg_->isError()) {
       changeState(ERROR_STATE);
     }
+    if (est_lat_->isError()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_lat_->getPrintName()});
+    }
+    if (est_alt_->isError()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_alt_->getPrintName()});
+    }
+    if (est_hdg_->isError()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_hdg_->getPrintName()});
+    }
     break;
   }
 
@@ -408,6 +417,16 @@ void StateGeneric::timerUpdate() {
   case ERROR_STATE: {
     if ((est_lat_->isReady() || est_lat_->isRunning()) && (est_alt_->isReady() || est_alt_->isRunning()) && (est_hdg_->isReady() || est_hdg_->isRunning())) {
       changeState(READY_STATE);
+      break;
+    }
+    if (!est_lat_->isReady() && !est_lat_->isRunning()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_lat_->getPrintName()});
+    }
+    if (!est_alt_->isReady() && !est_alt_->isRunning()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_alt_->getPrintName()});
+    }
+    if (!est_hdg_->isReady() && !est_hdg_->isRunning()) {
+      error_publisher_->addWaitingForNodeError({"EstimationManager", est_hdg_->getPrintName()});
     }
     break;
   }
