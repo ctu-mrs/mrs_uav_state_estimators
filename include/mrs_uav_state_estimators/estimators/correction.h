@@ -282,6 +282,9 @@ private:
   mrs_lib::errorgraph::ErrorPublisher *error_pub_ptr;
   mrs_lib::errorgraph::node_id_t       source_node_id_;
 
+  // own errors, published in the sub-estimator's element
+  std::unique_ptr<mrs_lib::errorgraph::ErrorPublisher> error_pub_;
+
   void publishCorrection(const MeasurementStamped &measurement_stamped, mrs_lib::PublisherHandler<mrs_msgs::msg::EstimatorCorrection> &ph_corr);
   void publishDelay(const double delay);
 
@@ -307,6 +310,8 @@ Correction<n_measurements>::Correction(const rclcpp::Node::SharedPtr &node, cons
       fun_apply_correction_(fun_apply_correction), error_pub_ptr(error_publisher) {
 
   clock_ = node->get_clock();
+
+  error_pub_ = error_publisher->createComponent(est_name);
 
   // | --------------------- load parameters -------------------- |
 
@@ -706,7 +711,7 @@ std::optional<typename Correction<n_measurements>::MeasurementStamped> Correctio
     if (res) {
       measurement_stamped.value = res.value();
     } else {
-      error_pub_ptr->addGeneralError(error_type_t::no_imu_correction, "Could not get IMU correction");
+      error_pub_->addGeneralError(error_type_t::no_imu_correction, "Could not get correction " + name_ + " from IMU");
       RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "could not get imu correction");
       return {};
     }
@@ -735,7 +740,7 @@ std::optional<typename Correction<n_measurements>::MeasurementStamped> Correctio
     if (res) {
       measurement_stamped.value = res.value();
     } else {
-      error_pub_ptr->addGeneralError(error_type_t::no_rtk_correction, "Could not get RTK correction");
+      error_pub_->addGeneralError(error_type_t::no_rtk_correction, "Could not get correction " + name_ + " from RTK");
       RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "could not get rtk correction");
       return {};
     }
@@ -764,7 +769,7 @@ std::optional<typename Correction<n_measurements>::MeasurementStamped> Correctio
     if (res) {
       measurement_stamped.value = res.value();
     } else {
-      error_pub_ptr->addGeneralError(error_type_t::no_navsatfix_correction, "Could not get NavSatFix correction");
+      error_pub_->addGeneralError(error_type_t::no_navsatfix_correction, "Could not get correction " + name_ + " from NavSatFix");
       RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "could not get navsatfix correction");
       return {};
     }
@@ -895,7 +900,7 @@ std::optional<typename Correction<n_measurements>::MeasurementStamped> Correctio
   for (int i = 0; i < measurement_stamped.value.rows(); i++) {
     if (!std::isfinite(measurement_stamped.value(i))) {
       RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: NaN detected in correction. Total NaNs: %d", getPrintName().c_str(), ++counter_nan_);
-      error_pub_ptr->addGeneralError(error_type_t::nan_correction, "NaN detected in correction");
+      error_pub_->addGeneralError(error_type_t::nan_correction, "NaN detected in correction " + name_);
       is_nan_free_ = false;
       return {};
     }
