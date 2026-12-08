@@ -363,6 +363,7 @@ void AltGeneric::timerUpdate(void) {
         RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: Correction %s is not healthy!", getPrintName().c_str(),
                               correction->getNamespacedName().c_str());
         all_corrections_healthy = false;
+        error_cause_            = error_type_t::waiting_to_reinitialize;
       }
     }
 

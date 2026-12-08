@@ -373,6 +373,7 @@ void LatGeneric::timerUpdate() {
                               correction->getNamespacedName().c_str());
         correction->addWaitingError();
         all_corrections_healthy = false;
+        error_cause_            = error_type_t::waiting_to_reinitialize;
       }
     }
 
