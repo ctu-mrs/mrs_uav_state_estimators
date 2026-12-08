@@ -567,17 +567,15 @@ bool Correction<n_measurements>::isHealthy() {
     RCLCPP_ERROR_THROTTLE(node_->get_logger(), *clock_, 1000, "[%s]: delay not ok", getPrintName().c_str());
   }
 
-  if (!is_healthy_) {
-    if (is_dt_ok_ && is_delay_ok_) {
-      if (healthy_time_.seconds() > 10) {
-        is_healthy_ = true;
-      }
-    } else {
-      healthy_time_ = rclcpp::Time(0, 0, clock_->get_clock_type());
+  if (is_dt_ok_ && is_delay_ok_) {
+    if (!is_healthy_ && mrs_lib::get_mutexed(mtx_msg_time_, healthy_time_).seconds() > 10) {
+      is_healthy_ = true;
     }
+  } else {
+    // start the healthy period again
+    mrs_lib::set_mutexed(mtx_msg_time_, rclcpp::Time(0, 0, clock_->get_clock_type()), healthy_time_);
+    is_healthy_ = false;
   }
-
-  is_healthy_ = is_healthy_ && is_dt_ok_ && is_delay_ok_;
 
   return is_healthy_;
 }
@@ -2337,7 +2335,14 @@ void Correction<n_measurements>::applyCorrection(const measurement_t &meas, cons
 
     prev_msg_time_ = msg_time_;
     msg_time_      = stamp;
-    healthy_time_ += msg_time_ - prev_msg_time_;
+
+    // a gap in the messages starts the healthy period again
+    const rclcpp::Duration dt = msg_time_ - prev_msg_time_;
+    if (dt.seconds() > time_since_last_msg_limit_) {
+      healthy_time_ = rclcpp::Time(0, 0, clock_->get_clock_type());
+    } else {
+      healthy_time_ += dt;
+    }
   }
 
   MeasurementStamped meas_stamped;
