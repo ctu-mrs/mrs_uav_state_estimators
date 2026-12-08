@@ -349,11 +349,6 @@ void Passthrough::callbackPassthroughOdom(const nav_msgs::msg::Odometry::ConstSh
     changeState(RUNNING_STATE);
   }
 
-  if (first_iter_) {
-    prev_msg_   = msg;
-    first_iter_ = false;
-  }
-
   nav_msgs::msg::Odometry odom = *msg;
 
   // change the frame_ids
@@ -378,9 +373,21 @@ void Passthrough::callbackPassthroughOdom(const nav_msgs::msg::Odometry::ConstSh
   nav_msgs::msg::Odometry innovation = innovation_init_;
   innovation.header.stamp            = odom.header.stamp;
 
-  innovation.pose.pose.position.x = prev_msg_->pose.pose.position.x - msg->pose.pose.position.x;
-  innovation.pose.pose.position.y = prev_msg_->pose.pose.position.y - msg->pose.pose.position.y;
-  innovation.pose.pose.position.z = prev_msg_->pose.pose.position.z - msg->pose.pose.position.z;
+  {
+    // prev_msg_ and first_iter_ are also written by updateUavState(), which the estimation manager calls from its timer thread
+    std::scoped_lock lock(mutex_update_uav_state_);
+
+    if (first_iter_) {
+      prev_msg_   = msg;
+      first_iter_ = false;
+    }
+
+    innovation.pose.pose.position.x = prev_msg_->pose.pose.position.x - msg->pose.pose.position.x;
+    innovation.pose.pose.position.y = prev_msg_->pose.pose.position.y - msg->pose.pose.position.y;
+    innovation.pose.pose.position.z = prev_msg_->pose.pose.position.z - msg->pose.pose.position.z;
+
+    prev_msg_ = msg;
+  }
 
   mrs_msgs::msg::Float64ArrayStamped pose_covariance, twist_covariance;
   pose_covariance.header.stamp  = odom.header.stamp;
@@ -408,8 +415,6 @@ void Passthrough::callbackPassthroughOdom(const nav_msgs::msg::Odometry::ConstSh
   publishCovariance();
   publishInnovation();
   publishDiagnostics();
-
-  prev_msg_ = msg;
 }
 /*//}*/
 
