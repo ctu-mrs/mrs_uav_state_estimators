@@ -43,7 +43,7 @@ private:
   // call with mtx_ locked
   bool isRunning();
   bool isWaitingForAltitude();
-  bool isWaitingToReinitialize();
+  bool hasAltitudeError(const std::string &text);
 };
 
 Tester::Tester() : mrs_uav_testing::TestGeneric() {
@@ -120,11 +120,10 @@ bool Tester::isWaitingForAltitude() {
   });
 }
 
-bool Tester::isWaitingToReinitialize() {
+bool Tester::hasAltitudeError(const std::string &text) {
   const auto &errors = errors_["gps_garmin/alt_garmin"];
-  return std::any_of(errors.begin(), errors.end(), [](const ErrorgraphError &error) {
-    return error.type == ErrorgraphError::TYPE_GENERAL && error.description == "Corrections recovered, waiting to reinitialize";
-  });
+  return std::any_of(errors.begin(), errors.end(),
+                     [&text](const ErrorgraphError &error) { return error.type == ErrorgraphError::TYPE_GENERAL && error.description == text; });
 }
 
 bool Tester::test(void) {
@@ -149,8 +148,14 @@ bool Tester::test(void) {
     return false;
   }
 
-  // the correction must be healthy for 10 s first
-  if (!waitFor("alt_garmin waiting to reinitialize", 40.0, [this]() { return isWaitingForAltitude() && isWaitingToReinitialize(); })) {
+  // for 10 s
+  if (!waitFor("pos_garmin waiting to be healthy", 20.0,
+               [this]() { return isWaitingForAltitude() && hasAltitudeError("Correction pos_garmin recovered, waiting to be healthy"); })) {
+    return false;
+  }
+
+  if (!waitFor("alt_garmin waiting to reinitialize", 30.0,
+               [this]() { return isWaitingForAltitude() && hasAltitudeError("Corrections recovered, waiting to reinitialize"); })) {
     return false;
   }
 

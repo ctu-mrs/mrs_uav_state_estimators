@@ -118,7 +118,7 @@ public:
   std::string getNamespacedName() const;
   std::string getPrintName() const;
 
-  // errorgraph: waiting for the topic while its messages don't arrive, otherwise for the source node
+  // errorgraph: why the correction is not healthy
   void addWaitingError();
 
   double    getR();
@@ -276,7 +276,10 @@ private:
     no_rtk_correction,
     no_navsatfix_correction,
     nan_correction,
+    waiting_to_be_healthy,
   };
+
+  static constexpr double healthy_delay_ = 10.0; // [s]
 
   // non-owning pointer, hence don't manage lifetime (DO NOT DELETE)
   mrs_lib::errorgraph::ErrorPublisher *error_pub_ptr;
@@ -527,6 +530,8 @@ template <int n_measurements>
 void Correction<n_measurements>::addWaitingError() {
   if (isTopicMissing()) {
     error_pub_ptr->addWaitingForTopicError(msg_topic_, source_node_id_);
+  } else if (!is_healthy_ && is_dt_ok_ && is_delay_ok_) {
+    correction_error_pub_->addGeneralError(error_type_t::waiting_to_be_healthy, "Correction " + name_ + " recovered, waiting to be healthy");
   } else {
     error_pub_ptr->addWaitingForNodeError(source_node_id_);
   }
@@ -577,7 +582,7 @@ bool Correction<n_measurements>::isHealthy() {
   }
 
   if (is_dt_ok_ && is_delay_ok_) {
-    if (!is_healthy_ && mrs_lib::get_mutexed(mtx_msg_time_, healthy_time_).seconds() > 10) {
+    if (!is_healthy_ && mrs_lib::get_mutexed(mtx_msg_time_, healthy_time_).seconds() > healthy_delay_) {
       is_healthy_ = true;
     }
   } else {
