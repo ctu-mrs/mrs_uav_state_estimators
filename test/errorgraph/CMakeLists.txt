@@ -1,1 +1,2 @@
+add_subdirectory(errorgraph_error_state_cause)
 add_subdirectory(errorgraph_one_publisher)
