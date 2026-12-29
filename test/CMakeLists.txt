@@ -8,6 +8,7 @@ function(add_ros_isolated_launch_test path)
 endfunction()
 
 add_subdirectory(dummy)
+add_subdirectory(errorgraph)
 add_subdirectory(garmin_agl)
 add_subdirectory(gps_baro)
 add_subdirectory(gps_garmin)
